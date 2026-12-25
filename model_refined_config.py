@@ -7,6 +7,7 @@ class GPTConfig:
     vocab_size: int = 512
     block_size: int = 128
     n_layer: int = 6
-    n_head: int = 4
+    n_head: int = 8
     n_embd: int = 256
     dropout: float = 0.1
+    activation: str = "silu"
