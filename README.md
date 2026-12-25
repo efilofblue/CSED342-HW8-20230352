@@ -16,7 +16,22 @@ Complete this table after training the baseline model (Problem 2). Include the s
 
 | Model | Validation PPL ↓ | Test PPL ↓ | Parameters |
 | :--- | ---: | ---: | ---: |
-| Baseline (Problem 2) | [TODO] | [TODO] | [TODO] |
+| Baseline (Problem 2) | 8.1753 | 8.0282 | 4,902,400 |
+
+**Baseline Training Environment**
+
+- Platform: Google Colab
+- GPU: NVIDIA Tesla T4
+- Python: 3.13.18
+- PyTorch: 2.14.1+cu130
+- CUDA: 13.0
+- Random seed: 2026
+- Training steps: 5,000
+- Batch size: 16
+- Training tokens processed: 10,240,000
+- Best checkpoint step: 5,000
+- Training time: 174.86 seconds
+- Total wall-clock time: 209.44 seconds
 
 **Report:** [Final report PDF](report/final_report.pdf) (create the `report/` directory yourself).
 
