@@ -146,10 +146,104 @@ python evaluate.py --module model_refined --checkpoint runs/refinement/best.pt -
 
 Keep the optional model within 5M parameters and use the same dataset and evaluation procedure, including the fixed BPE tokenizer with vocabulary size 512 and context length 128. If you attempt Problem 3, briefly explain each method you tried, why you chose it, and what the results show. Compare measured validation PPL and parameter counts with the baseline model (Problem 2), and cite any resources used. Optional results do not replace the required result table.
 
-| Method / change (optional) | Validation PPL ↓ | Parameters |
-| :--- | ---: | ---: |
-| Baseline (Problem 2) | [TODO] | [TODO] |
-| Your experiment | [TODO] | [TODO] |
+### Experimental Results
+
+All experiments used the same TinyStories dataset, BPE tokenizer
+(vocabulary size 512), context length of 128, batch size of 16,
+5,000 training steps, and random seed of 2026.
+
+Each individual experiment changed one factor relative to the
+baseline. The final model combined the most promising changes.
+
+| Model / Modification | Validation PPL ↓ | Parameters | Device |
+| :--- | ---: | ---: | :--- |
+| Baseline (Problem 2) | 8.1753 | 4,902,400 | Tesla T4 |
+| Learning rate = 0.00015 | 11.9517 | 4,902,400 | Tesla T4 |
+| Learning rate = 0.0006 | 6.2836 | 4,902,400 | Tesla T4 |
+| Learning rate = 0.0012 | 184.0577 | 4,902,400 | Tesla T4 |
+| Dropout = 0.0 | 7.5180 | 4,902,400 | Tesla T4 |
+| Attention heads = 4 | 8.2094 | 4,902,400 | Tesla T4 |
+| SiLU activation | 8.9528 | 4,902,400 | Tesla T4 |
+| Rotary Positional Embedding (RoPE) | 6.9547 | 4,869,632 | Apple M2 |
+| Baseline (MPS control) | 8.1726 | 4,902,400 | Apple M2 |
+| Combined model | **5.5067** | 4,869,632 | Apple M2 |
+
+### Experimental Findings
+
+- **Learning rate:** Increasing the learning rate to 0.0006
+  improved performance, whereas 0.0012 led to training stagnation.
+- **Dropout:** Removing dropout improved validation PPL and
+  reduced GPU memory usage under the fixed training budget.
+- **Attention heads:** Reducing the number of heads from 8 to 4
+  slightly increased PPL but reduced training time and memory usage.
+- **Activation function:** GELU outperformed SiLU under the
+  baseline training settings.
+- **Positional encoding:** RoPE improved validation PPL compared
+  with the MPS baseline while reducing the parameter count.
+- **Combined model:** Combining the higher learning rate, dropout
+  removal, and RoPE achieved the lowest validation PPL.
+
+### Final Model Configuration
+
+- Learning rate: 0.0006
+- Dropout: 0.0
+- Positional encoding: RoPE
+- Activation function: GELU
+- Attention heads: 8
+- Transformer blocks: 6
+- Embedding dimension: 256
+- Parameters: 4,869,632
+
+### Final Model Performance
+
+| Model | Validation PPL ↓ | Test PPL ↓ | Parameters |
+| :--- | ---: | ---: | ---: |
+| Baseline (Problem 2) | 8.1753 | 8.0282 | 4,902,400 |
+| Combined model (Problem 3) | **5.5067** | **5.4398** | 4,869,632 |
+
+The combined model reduced validation perplexity by approximately
+32.64% and test perplexity by 32.24% compared with the original
+baseline.
+
+To account for differences in computational environments, the
+baseline was additionally trained on Apple M2 using MPS. Its
+validation perplexity was 8.1726, which was nearly identical to
+that of the original CUDA baseline.
+
+The combined model achieved approximately 32.62% lower validation
+perplexity than the MPS baseline under the same computational
+environment.
+
+### Final Model Training Environment
+
+- Platform: macOS
+- GPU: Apple M2
+- Device: MPS
+- Python: 3.12.16
+- PyTorch: 2.16.0
+- Random seed: 2026
+- Training steps: 5,000
+- Training tokens processed: 10,240,000
+- Best checkpoint step: 5,000
+- Training time: 757.82 seconds
+- Wall-clock time: 929.86 seconds
+
+### Reproducing the Final Model
+
+Train:
+
+    python train.py --module model_refined --config configs/lr_high.json --out runs/combined_mps --device mps
+
+Evaluate:
+
+    python evaluate.py --module model_refined --checkpoint runs/combined_mps/best.pt --split val --device mps
+    python evaluate.py --module model_refined --checkpoint runs/combined_mps/best.pt --split test --device mps
+
+Generate text:
+
+    python sample.py --module model_refined --checkpoint runs/combined_mps/best.pt --prompt "Once upon a time" --device mps
+
+Best refined checkpoint: [best.pt](runs/combined_mps/best.pt)
 
 Add rows as needed if you attempt this problem; otherwise, you may omit this table. Make a separate, meaningful commit for each improvement or experiment, and push your changes to GitHub as you work.
 
