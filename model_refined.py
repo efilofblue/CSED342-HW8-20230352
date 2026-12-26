@@ -43,6 +43,46 @@ class CausalSelfAttention(nn.Module):
             .view(1, 1, config.block_size, config.block_size),
             persistent=False,
         )
+        self.use_rope = config.positional_encoding == "rope"
+
+        if self.use_rope:
+            assert self.head_dim % 2 == 0
+
+            inv_freq = 1.0 / (
+                10000.0 ** (
+                    torch.arange(0, self.head_dim, 2, dtype=torch.float32)
+                    / self.head_dim
+                )
+            )
+            positions = torch.arange(config.block_size, dtype=torch.float32)
+            angles = torch.outer(positions, inv_freq)
+
+            self.register_buffer(
+                "rope_cos",
+                angles.cos()[None, None, :, :],
+                persistent=False,
+            )
+            self.register_buffer(
+                "rope_sin",
+                angles.sin()[None, None, :, :],
+                persistent=False,
+            )
+
+    def _apply_rope(self, x):
+        length = x.size(-2)
+
+        cos = self.rope_cos[:, :, :length, :].to(x.dtype)
+        sin = self.rope_sin[:, :, :length, :].to(x.dtype)
+
+        x_even = x[..., 0::2]
+        x_odd = x[..., 1::2]
+
+        rotated_even = x_even * cos - x_odd * sin
+        rotated_odd = x_even * sin + x_odd * cos
+
+        return torch.stack(
+            (rotated_even, rotated_odd), dim=-1
+        ).flatten(-2)
 
     def forward(self, x):
         """Masked multi-head attention."""
@@ -51,6 +91,9 @@ class CausalSelfAttention(nn.Module):
         # Each of q, k, v has shape (B, number of heads, T, head size).
         q, k, v = [a.reshape(batch_size, length, self.n_head, self.head_dim)
                    .transpose(1, 2) for a in (q, k, v)]
+        if self.use_rope:
+            q = self._apply_rope(q)
+            k = self._apply_rope(k)        
         # True means the query may attend to the key position.
         mask = self.causal_mask[:, :, :length, :length]
         # Copy your implementation of 2a from model.py or implement an alternative.
@@ -97,7 +140,11 @@ class GPT(nn.Module):
         super().__init__()
         self.config = config
         self.wte = nn.Embedding(config.vocab_size, config.n_embd)
-        self.wpe = nn.Embedding(config.block_size, config.n_embd)
+        self.wpe = (
+            nn.Embedding(config.block_size, config.n_embd)
+            if config.positional_encoding == "learned"
+            else None
+        )
         self.drop = nn.Dropout(config.dropout)
         self.blocks = nn.ModuleList([Block(config) for _ in range(config.n_layer)])
         # Unembedding: map each embedding to scores for the vocabulary.
@@ -120,11 +167,13 @@ class GPT(nn.Module):
 
     def forward(self, idx):
         """Predict next-token logits of shape (B, T, V), where V=512."""
-        positions = torch.arange(idx.shape[1], device=idx.device)
-        token_embeddings = self.wte(idx)
-        position_embeddings = self.wpe(positions)
-        # Copy your implementation of 2c from model.py or implement an alternative.
-        x = token_embeddings + position_embeddings
+        
+        x = self.wte(idx)
+
+        if self.wpe is not None:
+            positions = torch.arange(idx.shape[1], device=idx.device)
+            x = x + self.wpe(positions)
+
         x = self.drop(x)
 
         for block in self.blocks:

@@ -10,4 +10,5 @@ class GPTConfig:
     n_head: int = 8
     n_embd: int = 256
     dropout: float = 0.1
-    activation: str = "silu"
+    activation: str = "gelu"
+    positional_encoding: str = "rope"
